@@ -1,17 +1,23 @@
 import {
-	IAuthenticateGeneric,
+	IAuthenticate,
 	ICredentialDataDecryptedObject,
 	ICredentialTestRequest,
 	ICredentialType,
+	IDataObject,
 	IHttpRequestHelper,
 	INodeProperties,
 } from 'n8n-workflow';
-import { BaseUrl } from '../nodes/help/type/enums';
+import {
+	BaseUrl,
+	FEISHU_REFRESH_ONLY_HEADER,
+	FEISHU_REFRESH_ONLY_SENTINEL,
+} from '../nodes/help/type/enums';
 
 export class FeishuNodeCredentialsApi implements ICredentialType {
 	name = 'feishuNodeCredentialsApi';
 	displayName = '飞书租户维度 API';
 	icon = 'file:icon.svg' as const;
+	genericAuth = true;
 	properties: INodeProperties[] = [
 		{
 			displayName: 'Base URL',
@@ -82,6 +88,12 @@ export class FeishuNodeCredentialsApi implements ICredentialType {
 				expirable: true,
 			},
 		},
+		{
+			displayName: 'AccessTokenExpiresAt',
+			name: 'accessTokenExpiresAt',
+			type: 'hidden',
+			default: 0,
+		},
 	];
 
 	async preAuthentication(this: IHttpRequestHelper, credentials: ICredentialDataDecryptedObject) {
@@ -101,16 +113,26 @@ export class FeishuNodeCredentialsApi implements ICredentialType {
 			throw new Error('授权失败：' + res.code + ', ' + res.msg);
 		}
 
-		return { accessToken: res.tenant_access_token };
+		const expireSeconds = typeof res.expire === 'number' && res.expire > 0 ? res.expire : 7200;
+
+		return {
+			accessToken: res.tenant_access_token,
+			accessTokenExpiresAt: Date.now() + expireSeconds * 1000,
+		};
 	}
 
-	authenticate: IAuthenticateGeneric = {
-		type: 'generic',
-		properties: {
-			headers: {
-				Authorization: '=Bearer {{$credentials.accessToken}}',
-			},
-		},
+	authenticate: IAuthenticate = async (credentials, requestOptions) => {
+		const headers = (requestOptions.headers ?? {}) as IDataObject;
+		if (headers[FEISHU_REFRESH_ONLY_HEADER] === 'true') {
+			throw new Error(FEISHU_REFRESH_ONLY_SENTINEL);
+		}
+
+		requestOptions.headers = {
+			...headers,
+			Authorization: `Bearer ${credentials.accessToken}`,
+		};
+
+		return requestOptions;
 	};
 
 	// The block below tells how this credential can be tested

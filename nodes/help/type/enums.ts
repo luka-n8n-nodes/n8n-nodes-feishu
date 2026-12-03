@@ -65,3 +65,9 @@ export const RETRYABLE_ERROR_CODES: readonly number[] = [
 	FeishuErrorCodes.ACCESS_TOKEN_EXPIRED,
 	FeishuErrorCodes.RATE_LIMITED,
 ] as const;
+
+/**
+ * 内部哨兵标记：仅执行 preAuthentication 落库后即在 authenticate 阶段短路中断，不发起实际业务 HTTP 请求
+ */
+export const FEISHU_REFRESH_ONLY_HEADER = 'x-n8n-feishu-refresh-only';
+export const FEISHU_REFRESH_ONLY_SENTINEL = '__FEISHU_REFRESH_ONLY_ABORT__';
